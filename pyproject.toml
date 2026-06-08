@@ -1,0 +1,36 @@
+[project]
+name = "mmwrag"
+version = "0.1.0"
+description = "Bilingual (RU/EN) scientific-literature RAG: vision PDF parsing, BGE-M3 hybrid retrieval, cross-encoder reranking, exposed over MCP."
+authors = [{ name = "mikrominiw" }]
+requires-python = ">=3.12"
+dependencies = [
+    "flagembedding>=1.4.0",
+    "mcp>=1.27.2",
+    "openai>=2.40.0",
+    "paddleocr[doc-parser]>=3.6.0",
+    "pymupdf>=1.27.2.3",
+    "qdrant-client>=1.18.0",
+    "torch>=2.12.0",
+    "transformers>=5.9.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
+]
+
+# torch (transitive via flagembedding) pinned to the CUDA cu126 build so `uv run`'s
+# implicit sync keeps the GPU wheel instead of reverting to the CPU build. The driver
+# is CUDA 12.9 / compute 8.6; cu126 is forward-compatible. NOTE: this makes uv.lock
+# machine/GPU-specific for torch — on another machine pick the matching cu* index.
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
