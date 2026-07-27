@@ -26,13 +26,17 @@ RUN uv sync --inexact --no-install-project
 COPY . .
 RUN uv sync --inexact
 
-# paddlepaddle-gpu is a manual prerequisite: it's not in uv.lock because the
-# right wheel is tied to a specific CUDA build matching the host driver, so
-# it can't be pinned portably in a lockfile. This build targets CUDA 12.9;
-# adjust the `-i` index URL to match your GPU/driver if different (or skip
-# this step entirely to run the cloud-only parsing engine on CPU).
-RUN uv pip install paddlepaddle-gpu==3.3.0 \
-        -i https://www.paddlepaddle.org.cn/packages/stable/cu129/
+# paddlepaddle-gpu (the local PP-StructureV3 parsing engine's dependency) is
+# deliberately NOT installed in this image: src.serve.app (this image's only
+# entrypoint) never invokes the local engine -- background ingestion jobs
+# (src/ingest/) always use engine="cloud" (see DECISIONS.md #9/#11 on why
+# local parsing is kept off the serving/ingestion GPU path). It's also not in
+# uv.lock at all -- the right wheel is tied to a specific CUDA build matching
+# the host driver, so it can't be pinned portably in a lockfile, and pulling
+# it from its origin (a mainland-China CDN) has been unreliable in CI. If you
+# need PP-StructureV3 for local/offline parsing outside this image, install
+# it manually: `uv pip install paddlepaddle-gpu==<version> -i <index-for-your-CUDA>`
+# (see the official PaddlePaddle install matrix for the right index URL).
 
 EXPOSE 8080
 CMD ["uv", "run", "--no-sync", "python", "-m", "src.serve.app"]

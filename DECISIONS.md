@@ -10,6 +10,8 @@ books, 17 cross-lingual concepts × 4 cells, 24 generation-quality questions).
 Numbers are directional, not statistically tight. That's stated up front and
 treated as a known limitation throughout.
 
+![Six panels: reranker uplift hit@5 0.76→0.85; hybrid vs dense-only pool hit@10 0.92 vs 0.69; cross-encoder vs ColBERT MRR 0.86 vs 0.73; context budget faithfulness 0.96→0.99; agent vs single-shot relevance 0.62→1.00; OpenRouter vs GigaChat faithfulness 0.99 vs 0.82](assets/measured-decisions.png)
+
 ---
 
 ### 1. Vision PDF parsing — there is no "light text path"

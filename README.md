@@ -66,16 +66,10 @@ uv run python -m src.serve.app         # SERVE_API_KEY required, see .env.exampl
 
 ## Results
 
-The measured decisions behind the retrieval stack:
+Six of the decisions in [DECISIONS.md](DECISIONS.md), each backed by a gold-set
+measurement (own metric/gold set per panel — bars aren't comparable across panels):
 
-| Change | Metric | Before → After |
-|---|---|---|
-| Cross-encoder reranker | `hit@5` / `MRR` (single book) | 0.761 → 0.848 / 0.619 → 0.693 |
-| Cross-encoder vs. ColBERT reranker | `MRR` (lexical category) | 0.726 → 0.865 (cross-encoder wins) |
-| Dense-only vs. hybrid pool | `hit@10` (lexical category) | 0.92 → 0.69 (dense-only **rejected**) |
-| Context-budget optimization (2000 tok) | `faithfulness` / context tokens | 0.964 → 0.987 / 3713 → 1703 tok |
-| Agent layer vs. single-shot `answer()` | `relevance` (multi-hop, 12 q) | 0.625 → 1.000 |
-| GigaChat vs. OpenRouter (same gold/judge) | `faithfulness` | 0.987 → 0.817 (GigaChat kept as fallback, not default) |
+![Six panels: reranker uplift hit@5 0.76→0.85; hybrid vs dense-only pool hit@10 0.92 vs 0.69; cross-encoder vs ColBERT MRR 0.86 vs 0.73; context budget faithfulness 0.96→0.99; agent vs single-shot relevance 0.62→1.00; OpenRouter vs GigaChat faithfulness 0.99 vs 0.82](assets/measured-decisions.png)
 
 The single most interesting result — and the one with the most involved diagnosis —
 is why cross-lingual retrieval was failing:
