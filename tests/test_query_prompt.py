@@ -61,6 +61,17 @@ def test_parse_skips_noninteger_ids_without_dropping_answer():
     assert [s.n for s in used] == [1, 2]
 
 
+def test_parse_recovers_from_unescaped_latex_backslashes():
+    # Models generating inline LaTeX (\mathbb, \varepsilon, ...) in json_object
+    # mode (no strict grammar, unlike json_schema) often forget to double the
+    # backslash; json.loads would otherwise reject \m, \v, \e as bad escapes.
+    sources = [_src(1)]
+    raw = r'{"answer": "Предел $f:E\to\mathbb{R}$, $\varepsilon>0$", "used_source_ids": [1]}'
+    text, used = parse(raw, sources)
+    assert text == r"Предел $f:E\to\mathbb{R}$, $\varepsilon>0$"
+    assert [s.n for s in used] == [1]
+
+
 def test_parse_wellformed_empty_answer_stays_empty():
     # A well-formed object with an empty "answer" is the model's (degenerate)
     # answer; we keep text empty rather than dumping the raw JSON, and still

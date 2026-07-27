@@ -27,13 +27,14 @@ def make_parser(engine: str = "cloud", *, cache: Cache | None = None,
     raise ValueError(f"unknown engine: {engine!r}")
 
 
-def parse(pdf, book_id: str | None = None, engine: str = "cloud") -> list[Page]:
+def parse(pdf, book_id: str | None = None, engine: str = "cloud", on_progress=None) -> list[Page]:
     """One-shot convenience: parse a PDF into per-page Pages.
 
     Uses the default cache root and (for cloud) the ``.env`` token. For a custom
     cache/config or to reuse a parser across calls, use ``make_parser`` instead.
-    ``book_id`` defaults to the normalized PDF filename.
+    ``book_id`` defaults to the normalized PDF filename. ``on_progress(done,
+    total)`` is called as pages complete (cache hits count as instant progress).
     """
     pdf = Path(pdf)
     book_id = book_id or book_id_from_path(pdf)
-    return make_parser(engine).parse(pdf, book_id)
+    return make_parser(engine).parse(pdf, book_id, on_progress=on_progress)

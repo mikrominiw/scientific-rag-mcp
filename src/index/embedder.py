@@ -1,9 +1,15 @@
 # src/index/embedder.py
 from __future__ import annotations
 
+import threading
 from abc import ABC, abstractmethod
+from typing import TYPE_CHECKING
 
+from .gpu_lock import GPU_LOCK
 from .schema import ChunkEmbedding
+
+if TYPE_CHECKING:
+    from src.embed_service.config import EmbedServiceConfig
 
 
 def lexical_weights_to_sparse(lw) -> tuple[list[int], list[float]]:
@@ -49,29 +55,37 @@ class BGEM3Embedder(Embedder):
         self._use_fp16 = use_fp16
         self._max_length = max_length
         self._model = None
+        self._lock = threading.Lock()
 
     def _ensure(self):
         if self._model is None:
-            from FlagEmbedding import BGEM3FlagModel  # heavy import, deferred
+            with self._lock:
+                if self._model is None:
+                    from FlagEmbedding import BGEM3FlagModel  # heavy import, deferred
 
-            device = self._device
-            if device is None:
-                import torch
+                    device = self._device
+                    if device is None:
+                        import torch
 
-                device = "cuda:0" if torch.cuda.is_available() else "cpu"
-            fp16 = self._use_fp16 and device != "cpu"
-            self._model = BGEM3FlagModel(self._name, use_fp16=fp16, devices=[device])
+                        device = "cuda:0" if torch.cuda.is_available() else "cpu"
+                    fp16 = self._use_fp16 and device != "cpu"
+                    self._model = BGEM3FlagModel(self._name, use_fp16=fp16, devices=[device])
         return self._model
 
     def embed_texts(self, texts: list[str], *, is_query: bool = False) -> list[ChunkEmbedding]:
         model = self._ensure()
-        out = model.encode(
-            list(texts),
-            return_dense=True,
-            return_sparse=True,
-            return_colbert_vecs=False,
-            max_length=self._max_length,
-        )
+        # The forward pass itself, not just the lazy load, must be serialized --
+        # and against every other GPU model in the process (see gpu_lock.py):
+        # a per-instance lock alone still let this overlap with a concurrent
+        # BGEReranker.compute_score() call and segfault a 6GB GPU.
+        with GPU_LOCK:
+            out = model.encode(
+                list(texts),
+                return_dense=True,
+                return_sparse=True,
+                return_colbert_vecs=False,
+                max_length=self._max_length,
+            )
         result: list[ChunkEmbedding] = []
         for dense, lw in zip(out["dense_vecs"], out["lexical_weights"]):
             idx, val = lexical_weights_to_sparse(lw)
@@ -83,11 +97,59 @@ class BGEM3Embedder(Embedder):
         import numpy as np
 
         model = self._ensure()
-        out = model.encode(
-            list(texts),
-            return_dense=False,
-            return_sparse=False,
-            return_colbert_vecs=True,
-            max_length=max_length or self._max_length,
-        )
+        with GPU_LOCK:
+            out = model.encode(
+                list(texts),
+                return_dense=False,
+                return_sparse=False,
+                return_colbert_vecs=True,
+                max_length=max_length or self._max_length,
+            )
         return [np.asarray(v, dtype=float) for v in out["colbert_vecs"]]
+
+
+class NetworkEmbedder(Embedder):
+    """HTTP client for src.embed_service.app's /embed endpoint -- same
+    Embedder contract as BGEM3Embedder, calling a separate process instead
+    of loading the model locally. embed_colbert is intentionally not
+    implemented: ColBERTReranker is not wired into production (cross-encoder
+    remains the reranker of record -- it beat ColBERT on the measured eval,
+    see DECISIONS.md)."""
+
+    def __init__(self, *, host: str = "127.0.0.1", port: int = 8090, timeout: float = 120.0,
+                 client=None) -> None:
+        self._host = host
+        self._port = port
+        self._timeout = timeout
+        self._client = client
+
+    def _c(self):
+        if self._client is None:
+            import httpx
+
+            self._client = httpx.Client(base_url=f"http://{self._host}:{self._port}",
+                                         timeout=self._timeout)
+        return self._client
+
+    def embed_texts(self, texts: list[str], *, is_query: bool = False) -> list[ChunkEmbedding]:
+        resp = self._c().post("/embed", json={"texts": list(texts), "is_query": is_query})
+        resp.raise_for_status()
+        data = resp.json()["embeddings"]
+        return [
+            ChunkEmbedding(dense=item["dense"], sparse_indices=item["sparse_indices"],
+                          sparse_values=item["sparse_values"])
+            for item in data
+        ]
+
+
+def embedder_from_config(config: "EmbedServiceConfig") -> Embedder:
+    """Factory: NetworkEmbedder when the embed-service microservice is
+    enabled (config.enabled), else the local BGEM3Embedder (unchanged
+    default). The EmbedServiceConfig import is TYPE_CHECKING-only so this
+    module doesn't need a real runtime import of src.embed_service --
+    there's no actual circular-import risk (embed_service.config only
+    imports from src.index.config), this just avoids callers needing to
+    import embed_service purely to call this factory."""
+    if config.enabled:
+        return NetworkEmbedder(host=config.host, port=config.port)
+    return BGEM3Embedder()

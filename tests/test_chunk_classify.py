@@ -1,11 +1,11 @@
 from types import SimpleNamespace
 
 from src.chunk.classify import (
-    is_noise,
-    is_image,
+    extract_image_paths,
     is_atomic,
     is_heading,
-    extract_image_paths,
+    is_image,
+    is_noise,
 )
 
 

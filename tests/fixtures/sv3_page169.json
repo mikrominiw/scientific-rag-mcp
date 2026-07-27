@@ -1,6 +1,6 @@
 {
   "res": {
-    "input_path": "sample/page_test.pdf",
+    "input_path": "/tmp/page_test.pdf",
     "page_index": 0,
     "page_count": 1,
     "width": 1191,

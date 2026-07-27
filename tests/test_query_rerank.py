@@ -1,4 +1,7 @@
 # tests/test_query_rerank.py
+import time
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 from src.query.rerank import BGEReranker, RerankingRetriever, maxsim
@@ -51,6 +54,54 @@ def test_bgereranker_empty_passages_skips_model():
     assert m.calls == []
 
 
+def test_bgereranker_compute_score_calls_are_serialized():
+    """Regression guard: even after model construction is serialized, calling
+    the same loaded model's .compute_score() concurrently from multiple
+    threads segfaulted on a 6GB GPU -- the forward pass itself must also be
+    serialized, not just the lazy model load (see BGEM3Embedder's equivalent)."""
+    in_flight = []
+    max_concurrent = []
+
+    class _FakeModel:
+        def compute_score(self, pairs, normalize=False):
+            in_flight.append(1)
+            max_concurrent.append(len(in_flight))
+            time.sleep(0.05)  # widen the race window
+            in_flight.pop()
+            return [0.0 for _ in pairs]
+
+    r = BGEReranker(model=_FakeModel())
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda _: r.score("q", ["a"]), range(4)))
+
+    assert max(max_concurrent) == 1
+
+
+def test_bgereranker_ensure_is_thread_safe_under_concurrent_first_calls(monkeypatch):
+    """Regression guard: concurrent first .score() calls (e.g. multiple gold
+    questions processed via a ThreadPoolExecutor sharing one RerankingRetriever)
+    each raced past the unlocked `_model is None` check and built their own
+    _HFScorer at the same time -- multiple full model loads on one GPU,
+    observed to segfault the process."""
+    build_calls = []
+
+    class _FakeHFScorer:
+        def __init__(self, *a, **kw):
+            time.sleep(0.1)  # widen the race window so an unlocked bug reliably shows up
+            build_calls.append(1)
+
+    monkeypatch.setattr("src.query.rerank._HFScorer", _FakeHFScorer)
+
+    r = BGEReranker()
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = [f.result() for f in [pool.submit(r._ensure) for _ in range(4)]]
+
+    assert len(build_calls) == 1
+    assert all(res is results[0] for res in results)
+
+
 def _src(n, text, page):
     return Source(n=n, book_id="b", chunk_index=n, page_start=page, page_end=page,
                   heading_path=[], text=text, score=0.0)
@@ -100,6 +151,23 @@ def test_reranks_empty_candidates_skips_reranker():
     out = RerankingRetriever(base, rk).search("q", top_k=5)
     assert out == []
     assert rk.called is False
+
+
+def test_rerank_search_reports_metadata_when_tracing_enabled(monkeypatch):
+    received = {}
+    monkeypatch.setattr(
+        "src.query.rerank.update_current_span",
+        lambda **kwargs: received.update(kwargs),
+    )
+
+    base = FakeBase([_src(1, "a", 1), _src(2, "b", 2)])
+    reranker = BGEReranker(model=FakeModel([1.0, 2.0]))
+    retriever = RerankingRetriever(base, reranker, fetch_k=10)
+
+    out = retriever.search("q", top_k=1)
+
+    assert [s.n for s in out] == [1]
+    assert received["metadata"] == {"fetch_k": 10, "top_k": 1, "n_candidates": 2}
 
 
 from src.query import _maybe_rerank  # noqa: E402
@@ -159,3 +227,52 @@ def test_colbert_reranker_passes_max_length():
     emb = FakeColbertEmbedder({"q": np.array([[1.0]]), "a": np.array([[1.0]])})
     ColBERTReranker(emb, max_length=256).score("q", ["a"])
     assert 256 in emb.max_lengths
+
+
+import httpx
+
+from src.embed_service.config import EmbedServiceConfig
+from src.query.rerank import NetworkReranker, reranker_from_config
+
+
+def test_network_reranker_posts_to_rerank_and_returns_scores():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/rerank"
+        import json
+
+        payload = json.loads(request.read())
+        assert payload == {"query": "q", "passages": ["a", "b"]}
+        return httpx.Response(200, json={"scores": [1.5, -2.0]})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://test")
+    r = NetworkReranker(client=client)
+    assert r.score("q", ["a", "b"]) == [1.5, -2.0]
+
+
+def test_network_reranker_empty_passages_skips_request():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise AssertionError("should not be called for empty passages")
+
+    client = httpx.Client(transport=httpx.MockTransport(handler), base_url="http://test")
+    r = NetworkReranker(client=client)
+    assert r.score("q", []) == []
+
+
+def test_network_reranker_default_timeout_is_generous():
+    r = NetworkReranker(host="h", port=1234)
+    client = r._c()
+    assert client.timeout.read == 120.0
+
+
+def test_reranker_from_config_returns_network_when_enabled():
+    cfg = EmbedServiceConfig(enabled=True, host="h", port=1234)
+    r = reranker_from_config(cfg, model_name="m", device=None, max_length=512)
+    assert isinstance(r, NetworkReranker)
+    assert r._host == "h"
+    assert r._port == 1234
+
+
+def test_reranker_from_config_returns_local_when_disabled():
+    r = reranker_from_config(EmbedServiceConfig(enabled=False), model_name="BAAI/bge-reranker-v2-m3",
+                              device="cpu", max_length=512)
+    assert isinstance(r, BGEReranker)

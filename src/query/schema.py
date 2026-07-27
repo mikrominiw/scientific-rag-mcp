@@ -25,3 +25,7 @@ class Answer:
     text: str
     sources: list[Source] = field(default_factory=list)    # only the cited ones
     retrieved: list[Source] = field(default_factory=list)  # full top-k (debug/UI)
+    # full context actually sent to the LLM (post context-builder); sources[].n
+    # indexes into this list, not into `retrieved` (numbering can differ once a
+    # ContextBuilder has merged/reordered/renumbered)
+    context: list[Source] = field(default_factory=list)

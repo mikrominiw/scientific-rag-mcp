@@ -1,14 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 from .cache import ChunkCache
-from .chunker import flatten_pages, split_oversized, _pack
+from .chunker import _pack, flatten_pages, split_oversized
 from .schema import Chunk
 from .tokenizer import default_token_counter
-
-if TYPE_CHECKING:
-    from src.parse.schema import Page
 
 __all__ = ["Chunk", "ChunkCache", "chunk_pages", "load_chunks"]
 

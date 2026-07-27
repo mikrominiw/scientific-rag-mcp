@@ -1,10 +1,18 @@
 # src/query/rerank.py
 from __future__ import annotations
 
+import threading
 from abc import ABC, abstractmethod
 from dataclasses import replace
+from typing import TYPE_CHECKING
+
+from src.index.gpu_lock import GPU_LOCK
+from src.observability import traced, update_current_span
 
 from .schema import Source
+
+if TYPE_CHECKING:
+    from src.embed_service.config import EmbedServiceConfig
 
 
 def maxsim(q_vecs, d_vecs) -> float:
@@ -73,17 +81,27 @@ class BGEReranker(Reranker):
         self._use_fp16 = use_fp16
         self._max_length = max_length
         self._model = model
+        self._lock = threading.Lock()
 
     def _ensure(self):
         if self._model is None:
-            self._model = _HFScorer(self._name, self._device, self._use_fp16, self._max_length)
+            with self._lock:
+                if self._model is None:
+                    self._model = _HFScorer(self._name, self._device, self._use_fp16, self._max_length)
         return self._model
 
     def score(self, query: str, passages: list[str]) -> list[float]:
         if not passages:
             return []
         pairs = [[query, p] for p in passages]
-        scores = self._ensure().compute_score(pairs, normalize=False)
+        model = self._ensure()
+        # The forward pass itself, not just the lazy load, must be serialized --
+        # and against every other GPU model in the process (see
+        # src/index/gpu_lock.py): a per-instance lock alone still let this
+        # overlap with a concurrent BGEM3Embedder.embed_texts() call and
+        # segfault a 6GB GPU.
+        with GPU_LOCK:
+            scores = model.compute_score(pairs, normalize=False)
         if not isinstance(scores, list):  # single pair -> scalar
             scores = [scores]
         return [float(s) for s in scores]
@@ -107,6 +125,44 @@ class ColBERTReranker(Reranker):
         return [maxsim(qv, d) for d in dvs]
 
 
+class NetworkReranker(Reranker):
+    """HTTP client for src.embed_service.app's /rerank endpoint -- same
+    Reranker contract as BGEReranker, calling a separate process instead of
+    loading the cross-encoder locally."""
+
+    def __init__(self, *, host: str = "127.0.0.1", port: int = 8090, timeout: float = 120.0,
+                 client=None) -> None:
+        self._host = host
+        self._port = port
+        self._timeout = timeout
+        self._client = client
+
+    def _c(self):
+        if self._client is None:
+            import httpx
+
+            self._client = httpx.Client(base_url=f"http://{self._host}:{self._port}",
+                                        timeout=self._timeout)
+        return self._client
+
+    def score(self, query: str, passages: list[str]) -> list[float]:
+        if not passages:
+            return []
+        resp = self._c().post("/rerank", json={"query": query, "passages": list(passages)})
+        resp.raise_for_status()
+        return [float(s) for s in resp.json()["scores"]]
+
+
+def reranker_from_config(embed_service_config: "EmbedServiceConfig", *, model_name: str,
+                          device: str | None, max_length: int) -> Reranker:
+    """Factory mirroring embedder_from_config (src/index/embedder.py):
+    NetworkReranker when the embed-service microservice is enabled, else the
+    local BGEReranker (unchanged default)."""
+    if embed_service_config.enabled:
+        return NetworkReranker(host=embed_service_config.host, port=embed_service_config.port)
+    return BGEReranker(model_name=model_name, device=device, max_length=max_length)
+
+
 class RerankingRetriever:
     """Second-stage reranker: fetch ``fetch_k`` candidates from a base Retriever,
     score them with a Reranker, return the top_k reordered Sources. Same interface
@@ -117,6 +173,7 @@ class RerankingRetriever:
         self._reranker = reranker
         self._fetch_k = fetch_k
 
+    @traced("rerank")
     def search(self, question: str, *, top_k: int, book_id: str | None = None) -> list[Source]:
         cands = self._base.search(question, top_k=self._fetch_k, book_id=book_id)
         if not cands:
@@ -126,4 +183,5 @@ class RerankingRetriever:
         out: list[Source] = []
         for n, i in enumerate(order[:top_k], start=1):
             out.append(replace(cands[i], n=n, score=float(scores[i])))
+        update_current_span(metadata={"fetch_k": self._fetch_k, "top_k": top_k, "n_candidates": len(cands)})
         return out

@@ -1,12 +1,64 @@
-# Local Qdrant for the retrieval index. Start with: docker compose up -d
+# docker-compose.yml
+# App + Qdrant for local/demo runs. GPU is optional: everything here runs on
+# CPU (slower embedding/reranking); to use a GPU, install
+# nvidia-container-toolkit and uncomment the `deploy.resources.reservations`
+# block under `embed-service`/`app` below.
+#
+# NOTE: the app container reaches Qdrant by the compose service name, not
+# `localhost` -- your .env's QDRANT_HOST must be `qdrant` for this stack to
+# actually work (native `uv run` outside compose still wants `localhost`).
+#
+# NOTE: if EMBED_SERVICE_ENABLED=true, the app container reaches the embed
+# service by the compose service name too -- .env's EMBED_SERVICE_HOST must
+# be `embed-service`, not `127.0.0.1`, for this stack to work end to end.
 services:
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant
     ports:
-      - "6333:6333"   # REST / used by qdrant-client
-      - "6334:6334"   # gRPC
+      - "6333:6333"
+      - "6334:6334"
     volumes:
       - qdrant_storage:/qdrant/storage
+
+  embed-service:
+    build: .
+    command: ["uv", "run", "--no-sync", "python", "-m", "src.embed_service.app"]
+    ports:
+      - "8090:8090"
+    volumes:
+      - ./.env:/app/.env:ro
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
+
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    volumes:
+      # Bind-mount, not `env_file:`/`environment:`. src/*/config.py's
+      # from_env_file() reads .env as a literal file from disk (not
+      # os.environ) -- env_file/environment set process env vars our code
+      # never looks at, so a file mount is the only thing that actually
+      # works here. It's also the safer choice either way: `docker compose
+      # config`/`docker inspect` print env_file/environment values in
+      # plaintext, but only print a bind-mounted file's host path and
+      # container target, never its contents.
+      - ./.env:/app/.env:ro
+    depends_on:
+      - qdrant
+      - embed-service
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: 1
+    #           capabilities: [gpu]
 
 volumes:
   qdrant_storage:

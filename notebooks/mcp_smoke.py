@@ -10,8 +10,9 @@ import sys
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 
-from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
+
+from mcp import ClientSession
 
 URL = "http://127.0.0.1:8000/mcp"
 

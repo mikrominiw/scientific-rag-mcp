@@ -1,14 +1,16 @@
 from types import SimpleNamespace
 
 from src.chunk.chunker import (
-    flatten_pages,
-    split_sentences,
-    split_oversized,
     _pack,
+    flatten_pages,
+    split_oversized,
+    split_sentences,
 )
 
+
 # Fake token counter: 1 token per whitespace-separated word. Offline + deterministic.
-WORDS = lambda s: len(s.split())
+def WORDS(s):
+    return len(s.split())
 
 
 def B(type, content, order):

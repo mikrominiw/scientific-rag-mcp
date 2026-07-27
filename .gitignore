@@ -1,16 +1,18 @@
-# Кэш Python
+# Python cache
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
 
-# PyCharm
+# IDE
 .idea/
 
-# Данные (PDF и т.п.)
+# Data (PDFs, parsed/chunk caches, etc.) — bring your own corpus
 data/
 output/
 
-# Золотые наборы для eval — привязаны к используемой литературе, не коммитим
+# Gold eval sets — tied to whatever corpus you index, not shipped
 eval/gold/
 
-# Секреты
+# Secrets
 *.env

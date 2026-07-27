@@ -1,10 +1,10 @@
 import pytest
 
 from src.parse import make_parser
+from src.parse.cache import Cache
+from src.parse.config import CloudConfig
 from src.parse.engines.cloud_vl import CloudVLParser
 from src.parse.engines.structurev3 import StructureV3Parser
-from src.parse.config import CloudConfig
-from src.parse.cache import Cache
 
 
 def test_make_parser_selects_engine(tmp_path):

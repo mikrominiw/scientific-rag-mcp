@@ -2,13 +2,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
 
-from .classify import is_atomic, is_heading, is_image, is_noise, extract_image_paths
+from .classify import extract_image_paths, is_atomic, is_heading, is_image, is_noise
 from .schema import Chunk
-
-if TYPE_CHECKING:  # avoid importing the heavy parser package at runtime
-    from src.parse.schema import Page
 
 
 @dataclass

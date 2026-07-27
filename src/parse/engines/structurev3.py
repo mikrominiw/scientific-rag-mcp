@@ -49,7 +49,8 @@ class StructureV3Parser(Parser):
             one.save(dst)
         return dst
 
-    def _extract_pages(self, pdf: Path, book_id: str, page_numbers: list[int]) -> list[Page]:
+    def _extract_pages(self, pdf: Path, book_id: str, page_numbers: list[int],
+                        on_progress=None) -> list[Page]:
         out = []
         for page_no in page_numbers:
             workdir = self.cache._dir(book_id) / f"_sv3_work_{page_no:04d}"

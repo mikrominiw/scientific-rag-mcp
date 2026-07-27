@@ -4,12 +4,12 @@ from __future__ import annotations
 from src.chunk import load_chunks
 
 from .config import IndexConfig
-from .embedder import BGEM3Embedder, Embedder
+from .embedder import BGEM3Embedder, Embedder, NetworkEmbedder, embedder_from_config
 from .schema import ChunkEmbedding
 from .store import QdrantStore, VectorStore, point_id
 
 __all__ = [
-    "ChunkEmbedding", "Embedder", "BGEM3Embedder",
+    "ChunkEmbedding", "Embedder", "BGEM3Embedder", "NetworkEmbedder", "embedder_from_config",
     "VectorStore", "QdrantStore", "IndexConfig",
     "index_chunks", "index_book", "point_id",
 ]

@@ -102,3 +102,17 @@ def test_extract_pages_stops_on_quota(tmp_path, monkeypatch, caplog):
 
     assert len(pages) == 100          # only the first chunk survived
     assert "quota" in caplog.text.lower()
+
+
+def test_extract_pages_reports_progress_per_chunk(tmp_path, monkeypatch):
+    parser = _parser(tmp_path)
+    seen = []
+
+    def fake_chunk(pdf, book_id, chunk):
+        return [Page(book_id, n, "", [], "cloud") for n in chunk]
+
+    monkeypatch.setattr(parser, "_extract_chunk", fake_chunk)
+    parser._extract_pages("x.pdf", "doc", list(range(1, 251)),
+                          on_progress=lambda done, total: seen.append((done, total)))
+
+    assert seen == [(100, 250), (200, 250), (250, 250)]

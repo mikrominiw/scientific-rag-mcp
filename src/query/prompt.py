@@ -2,14 +2,25 @@
 from __future__ import annotations
 
 import json
+import re
 
 from .schema import Source
+
+# Matches a backslash that isn't \", \\, or \uXXXX. Models emitting LaTeX inline
+# (\mathbb, \to, \varepsilon, ...) in json_object mode (no strict output grammar)
+# routinely forget to escape the backslash itself. We can't tell a genuine \t/\n/\r
+# control escape from a truncated LaTeX command (\to, \nabla, \rm, ...), and in this
+# domain real control chars in prose answers are effectively never intended while
+# LaTeX is common -- so treat every other backslash as literal and double it.
+_BAD_ESCAPE = re.compile(r'\\(?!["\\]|u[0-9a-fA-F]{4})')
 
 SYSTEM = (
     "Ты — ассистент по научной литературе. Отвечай СТРОГО на основе приведённых "
     "фрагментов источников и ничего не выдумывай. Если ответа в них нет, прямо "
     "напиши, что в источниках информации недостаточно. Отвечай на языке вопроса. "
-    "Указывай, какими фрагментами ты воспользовался, по их номерам."
+    "Указывай, какими фрагментами ты воспользовался, по их номерам. "
+    'Ответ верни СТРОГО в виде JSON-объекта: {"answer": "<текст ответа>", '
+    '"used_source_ids": [<номера использованных фрагментов>]}, без пояснений вне JSON.'
 )
 
 ANSWER_JSON_SCHEMA = {
@@ -52,7 +63,10 @@ def parse(raw: str, sources: list[Source]) -> tuple[str, list[Source]]:
     try:
         data = json.loads(raw)
     except ValueError:
-        return raw.strip(), []
+        try:
+            data = json.loads(_BAD_ESCAPE.sub(r"\\\\", raw))
+        except ValueError:
+            return raw.strip(), []
     if not isinstance(data, dict):
         return raw.strip(), []
     text = str(data.get("answer", "")).strip()

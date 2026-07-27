@@ -8,8 +8,10 @@ SMOKE = Path("data/parsed/smoke_3pages")
 
 pytestmark = [
     pytest.mark.skipif(not SMOKE.exists(), reason="parse cache data/parsed/smoke_3pages missing"),
-    pytest.mark.skipif(importlib.util.find_spec("FlagEmbedding") is None, reason="FlagEmbedding not installed"),
-    pytest.mark.skipif(importlib.util.find_spec("qdrant_client") is None, reason="qdrant-client not installed"),
+    pytest.mark.skipif(importlib.util.find_spec("FlagEmbedding") is None,
+                        reason="FlagEmbedding not installed"),
+    pytest.mark.skipif(importlib.util.find_spec("qdrant_client") is None,
+                        reason="qdrant-client not installed"),
 ]
 
 

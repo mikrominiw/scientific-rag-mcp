@@ -1,23 +1,33 @@
 [project]
 name = "mmwrag"
 version = "0.1.0"
-description = "Bilingual (RU/EN) scientific-literature RAG: vision PDF parsing, BGE-M3 hybrid retrieval, cross-encoder reranking, exposed over MCP."
+description = "Bilingual (RU/EN) scientific-literature RAG: vision PDF parsing, BGE-M3 hybrid retrieval, cross-encoder reranking, an MCP tool server, a LangGraph agent layer, and an HTTP serving API."
 authors = [{ name = "mikrominiw" }]
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.140.0",
     "flagembedding>=1.4.0",
+    "httpx>=0.28.1",
+    "langchain>=1.3.14",
+    "langchain-mcp-adapters>=0.3.0",
+    "langchain-openai>=1.3.5",
+    "langfuse>=4.14.1",
+    "langgraph>=1.2.9",
     "mcp>=1.27.2",
     "openai>=2.40.0",
     "paddleocr[doc-parser]>=3.6.0",
+    "prometheus-fastapi-instrumentator>=8.1.0",
     "pymupdf>=1.27.2.3",
     "qdrant-client>=1.18.0",
     "torch>=2.12.0",
     "transformers>=5.9.0",
+    "uvicorn[standard]>=0.49.0",
 ]
 
 [dependency-groups]
 dev = [
     "pytest>=9.0.3",
+    "ruff>=0.16.0",
 ]
 
 # torch (transitive via flagembedding) pinned to the CUDA cu126 build so `uv run`'s
@@ -34,3 +44,16 @@ explicit = true
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+
+[tool.ruff]
+line-length = 110
+extend-exclude = ["test.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+
+# Tests deliberately place type/fixture imports right before first use rather
+# than all at the top (see the existing `# noqa: E402` in tests/test_mcp.py) --
+# this codifies that established style instead of reformatting every test file.
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]

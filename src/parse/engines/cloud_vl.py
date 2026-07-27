@@ -154,7 +154,8 @@ class CloudVLParser(Parser):
                 log.warning("Failed to parse cloud result for %s p%d", book_id, page_no, exc_info=True)
         return results
 
-    def _extract_pages(self, pdf: Path, book_id: str, page_numbers: list[int]) -> list[Page]:
+    def _extract_pages(self, pdf: Path, book_id: str, page_numbers: list[int],
+                        on_progress=None) -> list[Page]:
         if not page_numbers:
             return []
         results = []
@@ -168,4 +169,6 @@ class CloudVLParser(Parser):
                     "Re-run later to resume.", len(results),
                 )
                 break
+            if on_progress:
+                on_progress(len(results), len(page_numbers))
         return results

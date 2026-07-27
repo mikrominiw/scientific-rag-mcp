@@ -3,7 +3,9 @@ from types import SimpleNamespace
 from src.chunk import chunk_pages, load_chunks
 from src.chunk.cache import ChunkCache
 
-WORDS = lambda s: len(s.split())
+
+def WORDS(s):
+    return len(s.split())
 
 
 def B(type, content, order):

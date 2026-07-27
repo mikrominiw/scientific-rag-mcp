@@ -1,0 +1,11 @@
+# .dockerignore
+.venv/
+__pycache__/
+*.pyc
+.idea/
+.git/
+data/
+docker/
+notebooks/output/
+eval/gold/
+.env

@@ -15,11 +15,14 @@ if hasattr(sys.stdout, "reconfigure"):
 
 from src.eval import evaluate, load_gold  # noqa: E402
 from src.eval.gold import load_crosslingual_gold  # noqa: E402
-from src.eval.runner import cell_report  # noqa: E402
 from src.eval.metrics import reciprocal_rank  # noqa: E402
+from src.eval.runner import cell_report  # noqa: E402
 from src.index import BGEM3Embedder, IndexConfig, QdrantStore  # noqa: E402
 from src.query import (  # noqa: E402
-    BGEReranker, ColBERTReranker, HybridRetriever, RerankingRetriever,
+    BGEReranker,
+    ColBERTReranker,
+    HybridRetriever,
+    RerankingRetriever,
 )
 
 FETCH_K = 50

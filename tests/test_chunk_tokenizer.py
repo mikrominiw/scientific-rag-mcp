@@ -1,4 +1,4 @@
-from src.chunk.tokenizer import default_token_counter, BGEM3TokenCounter
+from src.chunk.tokenizer import default_token_counter
 
 
 def test_default_returns_callable_without_loading_model():
@@ -9,5 +9,7 @@ def test_default_returns_callable_without_loading_model():
 
 
 def test_fake_counter_is_just_a_callable():
-    fake = lambda s: len(s.split())
+    def fake(s):
+        return len(s.split())
+
     assert fake("a b c") == 3

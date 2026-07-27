@@ -16,3 +16,4 @@ def test_answer_defaults():
     assert a.text == "ans"
     assert a.sources == []
     assert a.retrieved == []
+    assert a.context == []
